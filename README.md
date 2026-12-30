@@ -1,1 +1,23 @@
 # jiana_quant
+
+A local market site built on [gs_quant](https://github.com/goldmansachs/gs-quant).
+
+- **Index board:** S&P 500, Nasdaq, Dow, Russell 2000 and VIX, with intraday sparklines.
+- **Watchlist:** add or remove tickers; saved in your browser.
+- **Detail view:** daily price with 50-day moving average, 22-day realised volatility, max drawdown and range returns, all calculated with `gs_quant.timeseries`. Includes headlines.
+- **Sectors and movers:** S&P 500 sector ETFs and the day's top gainers, losers and most active stocks.
+- **Backend activity:** a live log of every step the server runs.
+
+Prices come from Yahoo Finance's public endpoints. The Goldman Sachs session is simulated: no Marquee credentials are used, so GS-only pricing and datasets are not available.
+
+## Run
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python app.py
+```
+
+Then open http://localhost:8000.
+
+`session.py` opens a real `GsSession` once you set `GS_CLIENT_ID` and `GS_CLIENT_SECRET`.
