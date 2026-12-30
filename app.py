@@ -27,13 +27,14 @@ SECTORS = {'XLK': 'Technology', 'XLC': 'Communication', 'XLY': 'Consumer discret
            'XLP': 'Consumer staples', 'XLU': 'Utilities', 'XLRE': 'Real estate'}
 SYMBOL = re.compile(r'[A-Z0-9.^=-]{1,12}')
 LOG = deque(maxlen=400)
+PINNED = []  # startup checks: kept forever so the GS-session notice never scrolls away
 CACHE = {}  # url -> (time, json)
 POOL = ThreadPoolExecutor(16)   # leaf downloads only
 GROUPS = ThreadPoolExecutor(4)  # tasks that wait on POOL; separate so they can never starve it
 
 
-def log(step, detail, ok=True, ms=None):
-    LOG.append({'id': time.time_ns(), 'time': datetime.now().strftime('%H:%M:%S'), 'step': step,
+def log(step, detail, ok=True, ms=None, pinned=False):
+    (PINNED if pinned else LOG).append({'id': time.time_ns(), 'time': datetime.now().strftime('%H:%M:%S'), 'step': step,
                 'detail': detail, 'ok': ok, 'ms': ms})
 
 
@@ -89,7 +90,8 @@ def analyse(ticker, rng):
     s = s[~s.index.duplicated(keep='last')]
     log('Fetch daily history', f'{ticker}, {rng}: {len(s)} daily closes', ms=ms)
     t = time.time()
-    vol, ma, dd = volatility(s, Window(22, 0)), moving_average(s, Window(50, 0)), max_drawdown(s)
+    # full windows only: no values computed from a partial window
+    vol, ma, dd = volatility(s, Window(22, 22)), moving_average(s, Window(50, 50)), max_drawdown(s)
     log('Run gs_quant analytics', f'{ticker}: volatility(22d), moving_average(50d), max_drawdown(), returns()',
         ms=int((time.time() - t) * 1000))
     fmt = lambda x: [None if pd.isna(v) else round(float(v), 4) for v in x]
@@ -158,8 +160,8 @@ def setup_checks():
     for step, cmd in [('Check gs_quant import', [py, '-c', 'import gs_quant; print("gs_quant", gs_quant.__version__)']),
                       ('Check skill install', [py, '-m', 'gs_quant.skills', 'list'])]:
         r = subprocess.run(cmd, capture_output=True, text=True)
-        log(step, (r.stdout or r.stderr).strip(), r.returncode == 0)
-    log('GS session', 'Simulated. No Marquee credentials, so GsSession is not opened. Prices come from Yahoo Finance.')
+        log(step, (r.stdout or r.stderr).strip(), r.returncode == 0, pinned=True)
+    log('GS session', 'Simulated. No Marquee credentials, so GsSession is not opened. Prices come from Yahoo Finance.', pinned=True)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -179,7 +181,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(open('dashboard.html').read(), 'text/html; charset=utf-8')
             if u.path == '/api/log':
                 since = int(q.get('since', 0))
-                return self.send([x for x in LOG if x['id'] > since])
+                return self.send(sorted((x for x in PINNED + list(LOG) if x['id'] > since), key=lambda x: x['id']))
             if u.path == '/api/overview':
                 idx = GROUPS.submit(quotes, INDICES, 'index board')  # both groups in parallel
                 sec = quotes(list(SECTORS), 'sector ETFs')

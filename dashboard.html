@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Market floor</title>
+<link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,200..800&display=swap" rel="stylesheet">
@@ -135,7 +136,8 @@
   .mv tr { cursor: pointer; }
   .mv tr:hover td { background: var(--surface); }
   .mv .num { text-align: right; }
-  .mv .nm { color: var(--muted); font-size: 13px; padding-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+  /* max-width:0 + width:100% lets a table cell truncate instead of widening the table */
+  .mv .nm { color: var(--muted); font-size: 13px; padding-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; width: 100%; }
 
   /* Price tick: the one automatic motion */
   .tick-up { animation: tu 1.2s ease-out; } .tick-down { animation: td 1.2s ease-out; }
@@ -324,9 +326,12 @@ async function loadDetail() {
   $('dErr').hidden = true;
   $('tOut').hidden = true; $('tErr').hidden = true;
   $('tuneBtn').textContent = 'Tune strategy on ' + (INDEX_NAMES[current.ticker] || current.ticker);
+  const want = current.ticker + '|' + current.range;
+  const stale = () => want !== current.ticker + '|' + current.range;  // a newer click superseded this one
   let d;
   try { d = await api(`/api/stock?ticker=${encodeURIComponent(current.ticker)}&range=${current.range}`, `Running gs_quant analytics on ${current.ticker}`); }
-  catch (e) { $('dErr').textContent = e.message; $('dErr').hidden = false; return; }
+  catch (e) { if (!stale()) { $('dErr').textContent = e.message; $('dErr').hidden = false; } return; }
+  if (stale()) return;
   $('dh').textContent = INDEX_NAMES[d.ticker] || d.name;
   $('dsub').textContent = `${d.ticker} · ${d.currency} · ${d.dates.length} trading days`;
   const s = d.stats;
@@ -344,7 +349,7 @@ async function loadDetail() {
     {label: '50-day moving average', data: d.ma50, borderColor: '#C98A00', borderWidth: 1.4}]}});
   volChart = new Chart($('vol'), {type: 'line', options: base, data: {labels: d.dates, datasets: [
     {label: '22-day realised volatility, annualised %', data: d.vol22, borderColor: '#3D6FA8', borderWidth: 1.2, fill: true, backgroundColor: 'rgba(61,111,168,.08)'}]}});
-  loadNews(d.ticker.startsWith('^') ? (INDEX_NAMES[d.ticker] || d.ticker) : d.ticker);
+  loadNews(d.ticker.startsWith('^') ? (INDEX_NAMES[d.ticker] || d.ticker) : d.ticker, d.ticker);
 }
 
 let eqChart;
@@ -378,8 +383,9 @@ async function tune() {
 }
 $('tuneBtn').addEventListener('click', tune);
 
-async function loadNews(q) {
+async function loadNews(q, ticker) {
   const items = await api('/api/news?q=' + encodeURIComponent(q), `Fetching headlines for ${q}`).catch(() => []);
+  if (ticker !== current.ticker) return;  // superseded by a newer selection
   $('news').innerHTML = items.length ? items.map(n => {
     const safe = /^https:\/\//.test(n.link || '') ? n.link : '#';
     const when = n.time ? new Date(n.time * 1000).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}) : '';
@@ -389,7 +395,11 @@ async function loadNews(q) {
 
 async function loadMovers() {
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.k === moverKind));
-  const rows = await api('/api/movers?type=' + moverKind, 'Fetching market movers').catch(() => []);
+  const kind = moverKind;
+  $('mv').setAttribute('aria-busy', 'true');
+  const rows = await api('/api/movers?type=' + kind, 'Fetching market movers').catch(() => []);
+  if (kind !== moverKind) return;  // a newer tab click superseded this one
+  $('mv').setAttribute('aria-busy', 'false');
   $('mv').innerHTML = rows.map(r => `<tr data-s="${esc(r.symbol)}" tabindex="0"><td><b>${esc(r.symbol)}</b></td><td class="nm">${esc(r.name)}</td>
     <td class="num">${num(r.price)}</td><td class="num ${cls(r.pct)}">${signed(r.pct)}%</td></tr>`).join('') || '<tr><td>Movers are unavailable right now.</td></tr>';
 }

@@ -23,4 +23,16 @@ python3 -m venv .venv
 
 Then open http://localhost:8000.
 
+## Tests
+
+With the server running (`.venv/bin/python app.py`):
+
+```bash
+.venv/bin/python strategy.py              # strategy never uses future prices
+.venv/bin/python tests/test_api.py        # every endpoint, bad input, strict JSON
+.venv/bin/python tests/test_accuracy.py   # prices vs Nasdaq, analytics and simulator vs independent maths
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python tests/test_browser.py    # clicks through the site in Chrome, desktop and mobile
+```
+
 `session.py` opens a real `GsSession` once you set `GS_CLIENT_ID` and `GS_CLIENT_SECRET`.

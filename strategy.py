@@ -31,7 +31,8 @@ def walk_forward(s, on_round=None):
     rets = {k: pnl(p, r) for k, p in pos.items()}
     start = max(SLOW)
     if len(s) < start + TRAIN + TEST:
-        raise ValueError(f'Need at least {start + TRAIN + TEST} trading days of history; choose the 5Y range.')
+        raise ValueError(f'This ticker has {len(s)} trading days of history; the strategy needs at least '
+                         f'{start + TRAIN + TEST} (about {(start + TRAIN + TEST) / 252:.0f} years).')
 
     champion, rounds, live = None, [], []
     for t0 in range(start + TRAIN, len(s), TEST):
