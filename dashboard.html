@@ -46,7 +46,7 @@
   .index:hover { background: var(--surface); }
   .index:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
   .index .name { font-size: 13px; color: var(--muted); font-weight: 500; }
-  .index .price { font-size: clamp(26px, 2.9vw, 44px); font-weight: 260; font-variation-settings: 'wdth' 125; letter-spacing: -0.02em; line-height: 1.1; margin: 4px 0 2px; border-radius: 3px; }
+  .index .price { font-size: clamp(26px, 2.9vw, 44px); font-weight: 260; font-variation-settings: 'wdth' 125; letter-spacing: -0.02em; line-height: 1.1; margin: 4px -6px 2px; padding: 0 6px; border-radius: 3px; }
   .index .chg { font-size: 14px; font-weight: 550; }
   .index svg { display: block; width: 100%; height: 38px; margin-top: 10px; }
 
@@ -63,14 +63,15 @@
   .add input::placeholder { text-transform: none; color: var(--muted); }
   .btn { border: 1px solid var(--ink); background: var(--ink); color: var(--paper); border-radius: 4px; padding: 7px 12px; cursor: pointer; font-weight: 550; }
   table { width: 100%; border-collapse: collapse; }
-  .wl td { padding: 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  .wl td { padding: 8px 4px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  .wl td:first-child, .mv td:first-child { padding-left: 10px; } .wl td:last-child, .mv td:last-child { padding-right: 10px; }
   .wl tr { cursor: pointer; }
   .wl tr:hover td { background: var(--surface); }
   .wl tr.active td { background: #E1E7EE; }
   .wl .sym { font-weight: 650; font-variation-settings: 'wdth' 110; }
   .wl .nm { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
   .wl .num { text-align: right; font-variation-settings: 'wdth' 85; }
-  .wl .num span { display: block; font-size: 13px; font-weight: 550; }
+  .wl .num span { display: block; font-size: 13px; font-weight: 550; padding: 0 3px; margin-right: -3px; border-radius: 2px; }
   .x { all: unset; cursor: pointer; color: var(--muted); padding: 0 4px 0 10px; font-size: 16px; line-height: 1; }
   .x:hover { color: var(--down); }
   .x:focus-visible { outline: 2px solid var(--ink); }
@@ -99,7 +100,7 @@
 
   /* Activity log */
   .log { list-style: none; margin: 0; padding: 0; max-height: 980px; overflow-y: auto; }
-  .log li { padding: 8px 0 8px 12px; border-left: 3px solid var(--rule); margin-bottom: 4px; font-size: 13px; }
+  .log li { padding: 8px 12px; border-left: 3px solid var(--rule); margin-bottom: 4px; font-size: 13px; }
   .log li.fresh { border-left-color: var(--signal); background: var(--signal-wash); }
   .log li.fail { border-left-color: var(--down); }
   .log .when { color: var(--muted); font-size: 12px; }
@@ -119,7 +120,7 @@
   .tabs button { all: unset; cursor: pointer; font-size: 14px; font-weight: 550; color: var(--muted); padding-bottom: 3px; border-bottom: 2px solid transparent; }
   .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
   .tabs button:focus-visible { outline: 2px solid var(--ink); }
-  .mv td { padding: 7px 0; border-bottom: 1px solid var(--rule); }
+  .mv td { padding: 7px 4px; border-bottom: 1px solid var(--rule); }
   .mv tr { cursor: pointer; }
   .mv tr:hover td { background: var(--surface); }
   .mv .num { text-align: right; }
