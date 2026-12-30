@@ -97,6 +97,17 @@
   .news a:hover { text-decoration: underline; }
   .news small { display: block; color: var(--muted); font-size: 12px; }
   h3 { font-size: 15px; font-weight: 650; margin: 26px 0 0; }
+  .tune { margin-top: 30px; padding-top: 4px; border-top: 2px solid var(--ink); }
+  .tune .sub { max-width: 62ch; }
+  .tune .btn { align-self: center; }
+  .btn:disabled { opacity: .55; cursor: progress; }
+  .c-eq { position: relative; height: 240px; }
+  .rounds { margin-top: 14px; font-size: 13px; }
+  .rounds th { text-align: left; font-weight: 550; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--ink); }
+  .rounds td { padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+  .rounds .num { text-align: right; }
+  .rounds .sw td:nth-child(3) { color: var(--signal); font-weight: 600; }
+  @media (max-width: 760px) { .rounds th:nth-child(2), .rounds td:nth-child(2) { display: none; } .c-eq { height: 200px; } }
 
   /* Activity log */
   .log { list-style: none; margin: 0; padding: 0; max-height: 980px; overflow-y: auto; }
@@ -184,6 +195,19 @@
       <div class="c-vol"><canvas id="vol" aria-label="22-day realised volatility" role="img"></canvas></div>
     </div>
     <p class="note">Volatility, moving average, drawdown and returns are calculated with gs_quant.timeseries on the daily closes shown.</p>
+    <div class="tune">
+      <div class="head">
+        <div><h3>Self-tuning strategy</h3>
+          <p class="sub">A moving-average crossover that re-tunes itself every quarter on the past year, keeps its setting unless a challenger is clearly better, then trades the next quarter unseen. Ten years of history, 5 bps per trade.</p></div>
+        <button class="btn" id="tuneBtn">Tune strategy</button>
+      </div>
+      <p class="err" id="tErr" role="alert" hidden></p>
+      <div id="tOut" hidden>
+        <dl class="stats" id="tStats"></dl>
+        <div class="c-eq"><canvas id="eq" aria-label="Growth of 1 dollar: self-tuning strategy against buy and hold" role="img"></canvas></div>
+        <table class="rounds"><thead><tr><th>Quarter traded</th><th>Setting</th><th>Decision</th><th class="num">Strategy</th><th class="num">Buy and hold</th></tr></thead><tbody id="tRounds"></tbody></table>
+      </div>
+    </div>
     <h3>Headlines</h3>
     <ul class="news" id="news"></ul>
   </section>
@@ -298,6 +322,8 @@ async function loadDetail() {
   document.querySelectorAll('#ranges button').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === current.range));
   document.querySelectorAll('#wl tr').forEach(r => r.classList.toggle('active', r.dataset.s === current.ticker));
   $('dErr').hidden = true;
+  $('tOut').hidden = true; $('tErr').hidden = true;
+  $('tuneBtn').textContent = 'Tune strategy on ' + (INDEX_NAMES[current.ticker] || current.ticker);
   let d;
   try { d = await api(`/api/stock?ticker=${encodeURIComponent(current.ticker)}&range=${current.range}`, `Running gs_quant analytics on ${current.ticker}`); }
   catch (e) { $('dErr').textContent = e.message; $('dErr').hidden = false; return; }
@@ -320,6 +346,37 @@ async function loadDetail() {
     {label: '22-day realised volatility, annualised %', data: d.vol22, borderColor: '#3D6FA8', borderWidth: 1.2, fill: true, backgroundColor: 'rgba(61,111,168,.08)'}]}});
   loadNews(d.ticker.startsWith('^') ? (INDEX_NAMES[d.ticker] || d.ticker) : d.ticker);
 }
+
+let eqChart;
+async function tune() {
+  const t = current.ticker, btn = $('tuneBtn');
+  btn.disabled = true; $('tErr').hidden = true;
+  let d;
+  try { d = await api('/api/strategy?ticker=' + encodeURIComponent(t), `Tuning strategy on ${t}: testing 18 settings each quarter`); }
+  catch (e) { $('tErr').textContent = e.message; $('tErr').hidden = false; return; }
+  finally { btn.disabled = false; }
+  if (t !== current.ticker) return;
+  const s = d.stats;
+  $('tStats').innerHTML = [
+    ['Strategy return', signed(s.return_pct, 1) + '%', cls(s.return_pct)], ['Buy and hold', signed(s.buy_hold_pct, 1) + '%', cls(s.buy_hold_pct)],
+    ['Sharpe, strategy vs hold', `${num(s.sharpe)} / ${num(s.buy_hold_sharpe)}`, ''],
+    ['Max drawdown vs hold', `${signed(s.max_dd_pct, 1)}% / ${signed(s.buy_hold_max_dd_pct, 1)}%`, ''],
+    ['Setting changes', `${s.switches} in ${d.rounds.length} quarters`, ''], ['Time invested', num(s.time_in_market_pct, 0) + '%', ''],
+  ].map(([k, v, c]) => `<div><dt>${k}</dt><dd class="${c}">${v}</dd></div>`).join('');
+  eqChart && eqChart.destroy();
+  eqChart = new Chart($('eq'), {type: 'line', data: {labels: d.dates, datasets: [
+    {label: 'Self-tuning strategy, growth of $1', data: d.equity, borderColor: '#C98A00', borderWidth: 1.6},
+    {label: 'Buy and hold', data: d.buy_hold, borderColor: '#14233A', borderWidth: 1.3}]},
+    options: {animation: false, responsive: true, maintainAspectRatio: false, interaction: {mode: 'index', intersect: false}, elements: {point: {radius: 0}},
+      plugins: {legend: {labels: {boxWidth: 12, boxHeight: 2, color: '#14233A'}}, tooltip: {backgroundColor: '#14233A'}},
+      scales: {x: {ticks: {maxTicksLimit: 6, maxRotation: 0, color: '#5D6B7E'}, grid: {display: false}}, y: {ticks: {color: '#5D6B7E'}, grid: {color: '#DDE3E9'}}}}});
+  $('tRounds').innerHTML = d.rounds.slice().reverse().map(x => `<tr class="${x.switched && !x.first ? 'sw' : ''}">
+    <td>${esc(x.start)} to ${esc(x.end)}</td><td>${x.fast}/${x.slow} days</td>
+    <td>${x.first ? 'Starting setting' : x.switched ? `Switched (Sharpe ${num(x.train_sharpe)})` : x.challenger === `${x.fast}/${x.slow}` ? 'Kept; still the best' : `Kept; ${esc(x.challenger)} not better by enough`}</td>
+    <td class="num ${cls(x.return_pct)}">${signed(x.return_pct)}%</td><td class="num ${cls(x.buy_hold_pct)}">${signed(x.buy_hold_pct)}%</td></tr>`).join('');
+  $('tOut').hidden = false;
+}
+$('tuneBtn').addEventListener('click', tune);
 
 async function loadNews(q) {
   const items = await api('/api/news?q=' + encodeURIComponent(q), `Fetching headlines for ${q}`).catch(() => []);

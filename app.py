@@ -17,6 +17,8 @@ from urllib.parse import parse_qs, quote, urlparse
 import pandas as pd
 from gs_quant.timeseries import Window, max_drawdown, moving_average, returns, volatility
 
+from strategy import walk_forward
+
 INDICES = ['^GSPC', '^IXIC', '^DJI', '^RUT', '^VIX']
 SECTORS = {'XLK': 'Technology', 'XLC': 'Communication', 'XLY': 'Consumer discretionary', 'XLF': 'Financials',
            'XLV': 'Health care', 'XLI': 'Industrials', 'XLE': 'Energy', 'XLB': 'Materials',
@@ -99,6 +101,33 @@ def analyse(ticker, rng):
     }
 
 
+def tune(ticker):
+    d, ms = fetch(f'https://query1.finance.yahoo.com/v8/finance/chart/{quote(ticker)}?range=10y&interval=1d', 3600)
+    r = d['chart']['result'][0]
+    s = pd.Series(r['indicators']['quote'][0]['close'],
+                  index=pd.to_datetime(r['timestamp'], unit='s').normalize()).dropna()
+    s = s[~s.index.duplicated(keep='last')]
+    log('Fetch 10-year history', f'{ticker}: {len(s)} daily closes for the self-tuning strategy', ms=ms)
+
+    def on_round(x):
+        if x['first']:
+            verdict = f"Starting with {x['fast']}/{x['slow']} (train Sharpe {x['train_sharpe']})"
+        elif x['switched']:
+            verdict = f"Switched to {x['fast']}/{x['slow']}: Sharpe {x['train_sharpe']} beat the old setting by more than the margin"
+        elif x['challenger'] == f"{x['fast']}/{x['slow']}":
+            verdict = f"Kept {x['fast']}/{x['slow']}: still the best of 18 settings (train Sharpe {x['train_sharpe']})"
+        else:
+            verdict = f"Kept {x['fast']}/{x['slow']} (train Sharpe {x['train_sharpe']}); best challenger {x['challenger']} at {x['challenger_sharpe']} did not beat it by enough"
+        log(f"Tune round {x['start']}", f"{verdict}\nNext quarter: strategy {x['return_pct']:+.2f}%, buy and hold {x['buy_hold_pct']:+.2f}%")
+
+    t = time.time()
+    out = walk_forward(s, on_round)
+    st = out['stats']
+    log('Self-tuning result', f"{ticker}: strategy {st['return_pct']:+.1f}% vs buy and hold {st['buy_hold_pct']:+.1f}%, "
+        f"{len(out['rounds'])} rounds, {st['switches']} switches", ms=int((time.time() - t) * 1000))
+    return dict(out, ticker=ticker)
+
+
 def movers(kind):
     d, ms = fetch(f'https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds={kind}&count=10', 60)
     rows = [{'symbol': q['symbol'], 'name': q.get('shortName', q['symbol']), 'price': q.get('regularMarketPrice'),
@@ -155,6 +184,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not SYMBOL.fullmatch(ticker) or rng not in ('3mo', '6mo', '1y', '2y', '5y'):
                     return self.send({'error': 'Use a ticker like AAPL and a range of 3mo to 5y.'}, code=400)
                 return self.send(analyse(ticker, rng))
+            if u.path == '/api/strategy':
+                ticker = q.get('ticker', 'AAPL').upper()
+                if not SYMBOL.fullmatch(ticker):
+                    return self.send({'error': 'Use a ticker like AAPL.'}, code=400)
+                try:
+                    return self.send(tune(ticker))
+                except ValueError as e:
+                    return self.send({'error': str(e)}, code=400)
             if u.path == '/api/movers':
                 kind = q.get('type', 'day_gainers')
                 if kind not in ('day_gainers', 'day_losers', 'most_actives'):
