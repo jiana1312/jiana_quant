@@ -2,10 +2,12 @@
 Run: .venv/bin/python app.py  ->  http://localhost:8000
 GS session is simulated (no Marquee credentials): prices come from Yahoo Finance public endpoints,
 analytics run locally through gs_quant's own timeseries functions."""
+import gzip
 import json
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from collections import deque
@@ -26,7 +28,8 @@ SECTORS = {'XLK': 'Technology', 'XLC': 'Communication', 'XLY': 'Consumer discret
 SYMBOL = re.compile(r'[A-Z0-9.^=-]{1,12}')
 LOG = deque(maxlen=400)
 CACHE = {}  # url -> (time, json)
-POOL = ThreadPoolExecutor(16)
+POOL = ThreadPoolExecutor(16)   # leaf downloads only
+GROUPS = ThreadPoolExecutor(4)  # tasks that wait on POOL; separate so they can never starve it
 
 
 def log(step, detail, ok=True, ms=None):
@@ -40,8 +43,13 @@ def fetch(url, ttl=30):
     if hit and time.time() - hit[0] < ttl:
         return hit[1], None
     t = time.time()
-    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-    data = json.load(urllib.request.urlopen(req, timeout=15))
+    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0', 'Accept-Encoding': 'gzip'})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        raw = resp.read()
+        data = json.loads(gzip.decompress(raw) if resp.headers.get('Content-Encoding') == 'gzip' else raw)
+    if len(CACHE) > 500:  # drop entries older than the longest TTL (1h) so memory stays flat
+        for k in [k for k, (ts, _) in CACHE.items() if time.time() - ts > 3600]:
+            CACHE.pop(k, None)
     CACHE[url] = (time.time(), data)
     return data, int((time.time() - t) * 1000)
 
@@ -173,8 +181,9 @@ class Handler(BaseHTTPRequestHandler):
                 since = int(q.get('since', 0))
                 return self.send([x for x in LOG if x['id'] > since])
             if u.path == '/api/overview':
-                return self.send({'indices': quotes(INDICES, 'index board'),
-                                  'sectors': [dict(x, sector=SECTORS[x['symbol']]) for x in quotes(list(SECTORS), 'sector ETFs')]})
+                idx = GROUPS.submit(quotes, INDICES, 'index board')  # both groups in parallel
+                sec = quotes(list(SECTORS), 'sector ETFs')
+                return self.send({'indices': idx.result(), 'sectors': [dict(x, sector=SECTORS[x['symbol']]) for x in sec]})
             # trust boundary: only plain symbols / known values reach outbound URLs
             if u.path == '/api/quotes':
                 syms = [s for s in q.get('symbols', '').upper().split(',') if SYMBOL.fullmatch(s)][:30]
@@ -210,6 +219,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    setup_checks()
+    threading.Thread(target=setup_checks, daemon=True).start()  # don't block serving on the subprocess checks
     print('Market floor on http://localhost:8000')
     ThreadingHTTPServer(('127.0.0.1', 8000), Handler).serve_forever()

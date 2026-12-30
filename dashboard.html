@@ -432,9 +432,12 @@ $('addForm').addEventListener('submit', e => {
 
 pollLog();
 loadOverview(); loadWatch(); loadDetail(); loadMovers();
-setInterval(() => { loadOverview(); loadWatch(); }, 30000);
-setInterval(loadMovers, 60000);
-setInterval(pollLog, 2000);
+// Poll only while the tab is visible; catch up once when it comes back.
+const visible = fn => () => document.hidden || fn();
+setInterval(visible(() => { loadOverview(); loadWatch(); }), 30000);
+setInterval(visible(loadMovers), 60000);
+setInterval(visible(pollLog), 2000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadOverview(); loadWatch(); loadMovers(); } });
 </script>
 </body>
 </html>
