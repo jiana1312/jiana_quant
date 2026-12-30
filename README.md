@@ -7,6 +7,7 @@ A local market site built on [gs_quant](https://github.com/goldmansachs/gs-quant
 - **Detail view:** daily price with 50-day moving average, 22-day realised volatility, max drawdown and range returns, all calculated with `gs_quant.timeseries`. Includes headlines.
 - **Self-tuning strategy:** a moving-average crossover that re-tunes itself each quarter on the past year (walk-forward), keeps its setting unless a challenger is clearly better, and is scored only on quarters it never trained on, against buy and hold. Logic in `strategy.py`; run `python strategy.py` for its no-lookahead self-check.
 - **Success-rate test:** `python evaluate.py` runs the strategy on 60 large US stocks and ETFs and reports how often it beats its own buy and hold and the S&P 500 (SPY). Per-ticker results go to `results.csv`.
+- **Realistic strategy comparison:** `python market.py` backtests 9 portfolio strategies as one account each: dividend-adjusted prices, monthly rebalancing, 10 bps per trade, cash earning the T-bill rate, parameters fixed in advance. Results in `market_results.csv`, equity curves in `market_equity.csv`.
 - **Sectors and movers:** S&P 500 sector ETFs and the day's top gainers, losers and most active stocks.
 - **Backend activity:** a live log of every step the server runs.
 
