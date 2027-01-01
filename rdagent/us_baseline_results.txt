@@ -1,0 +1,30 @@
+'The following are analysis results of benchmark return(1day).'
+                       risk
+mean               0.000756
+std                0.009755
+annualized_return  0.180002
+information_ratio  1.196136
+max_drawdown      -0.202302
+'The following are analysis results of the excess return without cost(1day).'
+                       risk
+mean              -0.000017
+std                0.007585
+annualized_return -0.004109
+information_ratio -0.035117
+max_drawdown      -0.236705
+'The following are analysis results of the excess return with cost(1day).'
+                       risk
+mean              -0.000395
+std                0.007585
+annualized_return -0.094038
+information_ratio -0.803603
+max_drawdown      -0.471319
+'The following are analysis results of indicators(1day).'
+     value
+ffr    1.0
+pa     0.0
+pos    0.0
+Downloading artifacts:   0%|          | 0/1 [00:00<?, ?it/s]{'IC': np.float64(-0.0013571134007626308),
+ 'ICIR': np.float64(-0.0067353617397644585),
+ 'Rank IC': np.float64(-0.0012733854653578986),
+ 'Rank ICIR': np.float64(-0.006486184354235041)}

@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market floor</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,200..800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  :root {
+    --paper: #EEF1F4;
+    --surface: #F8FAFB;
+    --ink: #14233A;
+    --muted: #5D6B7E;
+    --rule: #CBD3DC;
+    --up: #17784A;
+    --down: #B3362B;
+    --signal: #C98A00;
+    --signal-wash: #F6E7C1;
+  }
+  * { box-sizing: border-box; }
+  html { font-family: 'Archivo', system-ui, sans-serif; font-variation-settings: 'wdth' 100; color: var(--ink); background: var(--paper); }
+  body { margin: 0; font-size: 15px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  h2 { font-size: 19px; font-weight: 650; margin: 0; font-variation-settings: 'wdth' 112; letter-spacing: -0.005em; }
+  .sub { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+
+  /* Header */
+  .top { display: flex; align-items: baseline; gap: 24px; flex-wrap: wrap; padding: 18px 28px 0; }
+  .mark { font-size: 22px; font-weight: 750; font-variation-settings: 'wdth' 125; letter-spacing: -0.01em; margin: 0; }
+  .source { color: var(--muted); font-size: 13px; margin: 0; }
+  .status { margin-left: auto; font-size: 13px; display: flex; align-items: center; gap: 8px; min-height: 20px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rule); }
+  .status.busy .dot { background: var(--signal); }
+  .status.busy .dot { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  /* Index board: the hero */
+  .board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 16px 28px 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); }
+  .index { all: unset; cursor: pointer; padding: 16px 18px 14px; border-right: 1px solid var(--rule); display: block; }
+  .index:last-child { border-right: 0; }
+  .index:hover { background: var(--surface); }
+  .index:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+  .index .name { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .index .price { font-size: clamp(26px, 2.9vw, 44px); font-weight: 260; font-variation-settings: 'wdth' 125; letter-spacing: -0.02em; line-height: 1.1; margin: 4px -6px 2px; padding: 0 6px; border-radius: 3px; }
+  .index .chg { font-size: 14px; font-weight: 550; }
+  .index svg { display: block; width: 100%; height: 38px; margin-top: 10px; }
+
+  /* Main grid */
+  main { display: grid; grid-template-columns: 290px minmax(0, 1fr) 330px; gap: 0; margin: 0 28px; }
+  main > section { padding: 22px 22px 28px; border-right: 1px solid var(--rule); min-width: 0; }
+  main > section:first-child { padding-left: 0; }
+  main > section:last-child { border-right: 0; padding-right: 0; }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+
+  /* Watchlist */
+  .add { display: flex; gap: 6px; margin-bottom: 10px; }
+  .add input { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--rule); border-radius: 4px; background: var(--surface); text-transform: uppercase; }
+  .add input::placeholder { text-transform: none; color: var(--muted); }
+  .btn { border: 1px solid var(--ink); background: var(--ink); color: var(--paper); border-radius: 4px; padding: 7px 12px; cursor: pointer; font-weight: 550; }
+  table { width: 100%; border-collapse: collapse; }
+  .wl td { padding: 8px 4px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  .wl td:first-child, .mv td:first-child { padding-left: 10px; } .wl td:last-child, .mv td:last-child { padding-right: 10px; }
+  .wl tr { cursor: pointer; }
+  .wl tr:hover td { background: var(--surface); }
+  .wl tr.active td { background: #E1E7EE; }
+  .wl .sym { font-weight: 650; font-variation-settings: 'wdth' 110; }
+  .wl .nm { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
+  .wl .num { text-align: right; font-variation-settings: 'wdth' 85; }
+  .wl .num span { display: block; font-size: 13px; font-weight: 550; padding: 0 3px; margin-right: -3px; border-radius: 2px; }
+  .x { all: unset; cursor: pointer; color: var(--muted); padding: 0 4px 0 10px; font-size: 16px; line-height: 1; }
+  .x:hover { color: var(--down); }
+  .x:focus-visible { outline: 2px solid var(--ink); }
+
+  /* Detail */
+  .ranges { display: flex; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; }
+  .ranges button { all: unset; cursor: pointer; padding: 5px 11px; font-size: 13px; font-weight: 550; }
+  .ranges button + button { border-left: 1px solid var(--rule); }
+  .ranges button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .ranges button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 4px 0 18px; }
+  .stats div { min-width: 0; }
+  .stats dt { font-size: 12px; color: var(--muted); }
+  .stats dd { margin: 0; font-size: 22px; font-weight: 400; font-variation-settings: 'wdth' 112; }
+  .charts { position: relative; }
+  .c-px { position: relative; height: 340px; } .c-vol { position: relative; height: 130px; margin-top: 6px; }
+  @media (max-width: 760px) { .c-px { height: 260px; } .c-vol { height: 110px; } }
+  .note { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+  .err { color: var(--down); font-weight: 550; margin: 8px 0; }
+  .news { list-style: none; padding: 0; margin: 10px 0 0; }
+  .news li { padding: 9px 0; border-bottom: 1px solid var(--rule); }
+  .news a { color: var(--ink); text-decoration: none; font-weight: 520; }
+  .news a:hover { text-decoration: underline; }
+  .news small { display: block; color: var(--muted); font-size: 12px; }
+  h3 { font-size: 15px; font-weight: 650; margin: 26px 0 0; }
+  .tune { margin-top: 30px; padding-top: 4px; border-top: 2px solid var(--ink); }
+  .tune .sub { max-width: 62ch; }
+  .tune .btn { align-self: center; }
+  .btn:disabled { opacity: .55; cursor: progress; }
+  .c-eq { position: relative; height: 240px; }
+  .rounds { margin-top: 14px; font-size: 13px; }
+  .rounds th { text-align: left; font-weight: 550; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--ink); }
+  .rounds td { padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+  .rounds .num { text-align: right; }
+  .rounds .sw td:nth-child(3) { color: var(--signal); font-weight: 600; }
+  @media (max-width: 760px) { .rounds th:nth-child(2), .rounds td:nth-child(2) { display: none; } .c-eq { height: 200px; } }
+
+  /* Activity log */
+  .log { list-style: none; margin: 0; padding: 0; max-height: 980px; overflow-y: auto; }
+  .log li { padding: 8px 12px; border-left: 3px solid var(--rule); margin-bottom: 4px; font-size: 13px; }
+  .log li.fresh { border-left-color: var(--signal); background: var(--signal-wash); }
+  .log li.fail { border-left-color: var(--down); }
+  .log .when { color: var(--muted); font-size: 12px; }
+  .log .step { font-weight: 650; }
+  .log .det { white-space: pre-wrap; overflow-wrap: anywhere; color: #2E3D52; }
+
+  /* Lower band */
+  .lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin: 0 28px 40px; border-top: 2px solid var(--ink); }
+  .lower > section { padding: 22px 22px 0 0; min-width: 0; }
+  .lower > section + section { padding: 22px 0 0 22px; border-left: 1px solid var(--rule); }
+  .bars { display: grid; grid-template-columns: 170px 1fr 64px; align-items: center; gap: 6px 10px; font-size: 13px; }
+  .bars .track { position: relative; height: 14px; }
+  .bars .track::before { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; border-left: 1px solid var(--muted); }
+  .bars .bar { position: absolute; top: 0; height: 100%; border-radius: 2px; }
+  .bars .v { text-align: right; font-weight: 550; }
+  .tabs { display: flex; gap: 18px; }
+  .tabs button { all: unset; cursor: pointer; font-size: 14px; font-weight: 550; color: var(--muted); padding-bottom: 3px; border-bottom: 2px solid transparent; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+  .tabs button:focus-visible { outline: 2px solid var(--ink); }
+  .mv td { padding: 7px 4px; border-bottom: 1px solid var(--rule); }
+  .mv tr { cursor: pointer; }
+  .mv tr:hover td { background: var(--surface); }
+  .mv .num { text-align: right; }
+  /* max-width:0 + width:100% lets a table cell truncate instead of widening the table */
+  .mv .nm { color: var(--muted); font-size: 13px; padding-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; width: 100%; }
+
+  /* Price tick: the one automatic motion */
+  .tick-up { animation: tu 1.2s ease-out; } .tick-down { animation: td 1.2s ease-out; }
+  @keyframes tu { from { background: #CFE8DA; } } @keyframes td { from { background: #F2D3CF; } }
+  @media (prefers-reduced-motion: reduce) { .tick-up, .tick-down, .status.busy .dot { animation: none; } }
+
+  @media (max-width: 1180px) {
+    main { grid-template-columns: 270px minmax(0, 1fr); }
+    main > section:nth-child(2) { border-right: 0; padding-right: 0; }
+    main > section:last-child { grid-column: 1 / -1; border-top: 1px solid var(--rule); padding-left: 0; }
+    .log { max-height: 360px; }
+  }
+  @media (max-width: 760px) {
+    .top, .board, main, .lower { margin-left: 16px; margin-right: 16px; }
+    .top { padding-left: 16px; padding-right: 16px; margin: 0; }
+    .board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .index { border-bottom: 1px solid var(--rule); }
+    .index:nth-child(2n) { border-right: 0; }
+    main, .lower { grid-template-columns: minmax(0, 1fr); }
+    main > section, .lower > section, .lower > section + section { padding: 20px 0; border: 0; border-bottom: 1px solid var(--rule); }
+    .status { margin-left: 0; }
+    .bars { grid-template-columns: 120px 1fr 56px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1 class="mark">Market floor</h1>
+  <p class="source">Live prices from Yahoo Finance, refreshed every 30 seconds. Analytics from gs_quant. Goldman Sachs session simulated.</p>
+  <div class="status" id="status" role="status" aria-live="polite"><span class="dot"></span><span id="statusText">Starting up</span></div>
+</header>
+
+<div class="board" id="board" aria-label="Major indices"></div>
+
+<main>
+  <section aria-labelledby="wlh">
+    <div class="head"><h2 id="wlh">Watchlist</h2></div>
+    <form class="add" id="addForm">
+      <input id="addInput" placeholder="Add a ticker, e.g. TSLA" autocomplete="off" maxlength="12" aria-label="Add a ticker">
+      <button class="btn">Add</button>
+    </form>
+    <p class="err" id="wlErr" role="alert" hidden></p>
+    <table class="wl"><tbody id="wl"></tbody></table>
+  </section>
+
+  <section aria-labelledby="dh">
+    <div class="head">
+      <div><h2 id="dh">Loading</h2><p class="sub" id="dsub"></p></div>
+      <div class="ranges" id="ranges" role="group" aria-label="Chart range">
+        <button data-r="3mo">3M</button><button data-r="6mo">6M</button><button data-r="1y">1Y</button><button data-r="2y">2Y</button><button data-r="5y">5Y</button>
+      </div>
+    </div>
+    <p class="err" id="dErr" role="alert" hidden></p>
+    <dl class="stats" id="stats"></dl>
+    <div class="charts">
+      <div class="c-px"><canvas id="px" aria-label="Daily closing price with 50-day moving average" role="img"></canvas></div>
+      <div class="c-vol"><canvas id="vol" aria-label="22-day realised volatility" role="img"></canvas></div>
+    </div>
+    <p class="note">Volatility, moving average, drawdown and returns are calculated with gs_quant.timeseries on the daily closes shown.</p>
+    <div class="tune">
+      <div class="head">
+        <div><h3>Self-tuning strategy</h3>
+          <p class="sub">A moving-average crossover that re-tunes itself every quarter on the past year, keeps its setting unless a challenger is clearly better, then trades the next quarter unseen. Ten years of history, 5 bps per trade.</p></div>
+        <button class="btn" id="tuneBtn">Tune strategy</button>
+      </div>
+      <p class="err" id="tErr" role="alert" hidden></p>
+      <div id="tOut" hidden>
+        <dl class="stats" id="tStats"></dl>
+        <div class="c-eq"><canvas id="eq" aria-label="Growth of 1 dollar: self-tuning strategy against buy and hold" role="img"></canvas></div>
+        <table class="rounds"><thead><tr><th>Quarter traded</th><th>Setting</th><th>Decision</th><th class="num">Strategy</th><th class="num">Buy and hold</th></tr></thead><tbody id="tRounds"></tbody></table>
+      </div>
+    </div>
+    <h3>Headlines</h3>
+    <ul class="news" id="news"></ul>
+  </section>
+
+  <section aria-labelledby="lh">
+    <div class="head"><div><h2 id="lh">Backend activity</h2><p class="sub">Every step the local server runs, newest first.</p></div></div>
+    <ol class="log" id="log" reversed></ol>
+  </section>
+</main>
+
+<div class="lower">
+  <section aria-labelledby="sh">
+    <div class="head"><div><h2 id="sh">Sectors today</h2><p class="sub">S&amp;P 500 sector ETFs, change since yesterday's close.</p></div></div>
+    <div class="bars" id="bars"></div>
+  </section>
+  <section aria-labelledby="mh">
+    <div class="head">
+      <h2 id="mh">Movers</h2>
+      <div class="tabs" role="tablist" id="tabs">
+        <button role="tab" data-k="day_gainers" aria-selected="true">Gainers</button>
+        <button role="tab" data-k="day_losers" aria-selected="false">Losers</button>
+        <button role="tab" data-k="most_actives" aria-selected="false">Most active</button>
+      </div>
+    </div>
+    <table class="mv"><tbody id="mv"></tbody></table>
+  </section>
+</div>
+
+<script>
+const INDEX_NAMES = {'^GSPC': 'S&P 500', '^IXIC': 'Nasdaq Composite', '^DJI': 'Dow Jones', '^RUT': 'Russell 2000', '^VIX': 'VIX volatility index'};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const num = (v, d = 2) => v == null || isNaN(v) ? '–' : Number(v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+const signed = (v, d = 2) => v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + num(Math.abs(v), d);
+const cls = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
+const lastPrice = {};
+Chart.defaults.font.family = "'Archivo', system-ui, sans-serif";
+
+let watch = JSON.parse(localStorage.getItem('watchlist') || 'null') || ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA', 'GS', 'JPM'];
+let current = {ticker: '^GSPC', range: '1y'};
+let moverKind = 'day_gainers';
+
+// In-flight requests drive the header status, so you can see what the page is asking the server for.
+const inflight = new Map();
+function setStatus() {
+  const s = $('status');
+  if (inflight.size) { s.classList.add('busy'); $('statusText').textContent = [...inflight.values()].at(-1); }
+  else { s.classList.remove('busy'); $('statusText').textContent = 'Up to date at ' + new Date().toLocaleTimeString(); }
+}
+async function api(path, label) {
+  const k = Symbol(); inflight.set(k, label); setStatus();
+  try {
+    const r = await fetch(path); const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Request failed');
+    return d;
+  } finally { inflight.delete(k); setStatus(); pollLog(); }
+}
+
+function flash(el, sym, price) {
+  const prev = lastPrice[sym];
+  if (prev != null && price !== prev) { el.classList.remove('tick-up', 'tick-down'); void el.offsetWidth; el.classList.add(price > prev ? 'tick-up' : 'tick-down'); }
+  lastPrice[sym] = price;
+}
+
+function spark(points, prev, color) {
+  if (!points || points.length < 2) return '<svg aria-hidden="true"></svg>';
+  const all = prev ? points.concat(prev) : points;
+  const lo = Math.min(...all), hi = Math.max(...all), w = 200, h = 38, span = hi - lo || 1;
+  const y = v => (h - 2 - (v - lo) / span * (h - 4)).toFixed(1);
+  const d = points.map((v, i) => `${(i / (points.length - 1) * w).toFixed(1)},${y(v)}`).join(' ');
+  const base = prev ? `<line x1="0" x2="${w}" y1="${y(prev)}" y2="${y(prev)}" stroke="#5D6B7E" stroke-dasharray="2 3" stroke-width="1" vector-effect="non-scaling-stroke"/>` : '';
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${base}<polyline points="${d}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+async function loadOverview() {
+  const d = await api('/api/overview', 'Fetching indices and sectors');
+  $('board').innerHTML = d.indices.map(q => `
+    <button class="index" data-s="${esc(q.symbol)}" aria-label="Open ${esc(INDEX_NAMES[q.symbol] || q.name)} chart">
+      <div class="name">${esc(INDEX_NAMES[q.symbol] || q.name)}</div>
+      <div class="price" data-p="${esc(q.symbol)}">${num(q.price)}</div>
+      <div class="chg ${cls(q.change)}">${signed(q.change)} &nbsp;${signed(q.pct)}%</div>
+      ${spark(q.spark, q.prev, q.change >= 0 ? '#17784A' : '#B3362B')}
+    </button>`).join('');
+  d.indices.forEach(q => flash(document.querySelector(`[data-p="${CSS.escape(q.symbol)}"]`), q.symbol, q.price));
+  const max = Math.max(...d.sectors.map(s => Math.abs(s.pct)), 0.5);
+  $('bars').innerHTML = d.sectors.sort((a, b) => b.pct - a.pct).map(s => {
+    const w = Math.abs(s.pct) / max * 50;
+    const pos = s.pct >= 0 ? `left:50%;width:${w}%;background:var(--up)` : `right:50%;width:${w}%;background:var(--down)`;
+    return `<span>${esc(s.sector)} <small style="color:var(--muted)">${esc(s.symbol)}</small></span>
+      <span class="track"><span class="bar" style="${pos}"></span></span><span class="v ${cls(s.pct)}">${signed(s.pct)}%</span>`;
+  }).join('');
+}
+
+async function loadWatch() {
+  localStorage.setItem('watchlist', JSON.stringify(watch));
+  if (!watch.length) { $('wl').innerHTML = '<tr><td>Your watchlist is empty. Add a ticker above.</td></tr>'; return; }
+  const qs = await api('/api/quotes?symbols=' + encodeURIComponent(watch.join(',')), 'Fetching watchlist quotes');
+  const by = Object.fromEntries(qs.map(q => [q.symbol, q]));
+  $('wl').innerHTML = watch.map(s => {
+    const q = by[s];
+    if (!q) return `<tr data-s="${esc(s)}"><td><span class="sym">${esc(s)}</span><span class="nm">No data for this ticker</span></td><td></td><td><button class="x" data-rm="${esc(s)}" aria-label="Remove ${esc(s)}">×</button></td></tr>`;
+    return `<tr data-s="${esc(s)}" class="${s === current.ticker ? 'active' : ''}" tabindex="0">
+      <td><span class="sym">${esc(s)}</span><span class="nm">${esc(q.name)}</span></td>
+      <td class="num"><span data-p="${esc(s)}">${num(q.price)}</span><span class="${cls(q.pct)}">${signed(q.pct)}%</span></td>
+      <td><button class="x" data-rm="${esc(s)}" aria-label="Remove ${esc(s)}">×</button></td></tr>`;
+  }).join('');
+  qs.forEach(q => { const el = document.querySelector(`#wl [data-p="${CSS.escape(q.symbol)}"]`); el && flash(el, q.symbol, q.price); });
+}
+
+let pxChart, volChart;
+async function loadDetail() {
+  document.querySelectorAll('#ranges button').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === current.range));
+  document.querySelectorAll('#wl tr').forEach(r => r.classList.toggle('active', r.dataset.s === current.ticker));
+  $('dErr').hidden = true;
+  $('tOut').hidden = true; $('tErr').hidden = true;
+  $('tuneBtn').textContent = 'Tune strategy on ' + (INDEX_NAMES[current.ticker] || current.ticker);
+  const want = current.ticker + '|' + current.range;
+  const stale = () => want !== current.ticker + '|' + current.range;  // a newer click superseded this one
+  let d;
+  try { d = await api(`/api/stock?ticker=${encodeURIComponent(current.ticker)}&range=${current.range}`, `Running gs_quant analytics on ${current.ticker}`); }
+  catch (e) { if (!stale()) { $('dErr').textContent = e.message; $('dErr').hidden = false; } return; }
+  if (stale()) return;
+  $('dh').textContent = INDEX_NAMES[d.ticker] || d.name;
+  $('dsub').textContent = `${d.ticker} · ${d.currency} · ${d.dates.length} trading days`;
+  const s = d.stats;
+  $('stats').innerHTML = [
+    ['Last close', num(s.last), ''], ['Return over range', signed(s.period_return_pct) + '%', cls(s.period_return_pct)],
+    ['22-day volatility', num(s.vol22_pct, 1) + '%', ''], ['Max drawdown', signed(s.max_drawdown_pct, 1) + '%', 'down'],
+    ['52-week range', `${num(s.low_52w)} – ${num(s.high_52w)}`, ''],
+  ].map(([k, v, c]) => `<div><dt>${k}</dt><dd class="${c}">${v}</dd></div>`).join('');
+  const base = {animation: false, responsive: true, maintainAspectRatio: false, interaction: {mode: 'index', intersect: false}, elements: {point: {radius: 0}},
+    plugins: {legend: {labels: {boxWidth: 12, boxHeight: 2, color: '#14233A'}}, tooltip: {backgroundColor: '#14233A'}},
+    scales: {x: {ticks: {maxTicksLimit: 6, maxRotation: 0, color: '#5D6B7E'}, grid: {display: false}}, y: {ticks: {color: '#5D6B7E'}, grid: {color: '#DDE3E9'}}}};
+  pxChart && pxChart.destroy(); volChart && volChart.destroy();
+  pxChart = new Chart($('px'), {type: 'line', options: base, data: {labels: d.dates, datasets: [
+    {label: 'Close', data: d.close, borderColor: '#14233A', borderWidth: 1.6},
+    {label: '50-day moving average', data: d.ma50, borderColor: '#C98A00', borderWidth: 1.4}]}});
+  volChart = new Chart($('vol'), {type: 'line', options: base, data: {labels: d.dates, datasets: [
+    {label: '22-day realised volatility, annualised %', data: d.vol22, borderColor: '#3D6FA8', borderWidth: 1.2, fill: true, backgroundColor: 'rgba(61,111,168,.08)'}]}});
+  loadNews(d.ticker.startsWith('^') ? (INDEX_NAMES[d.ticker] || d.ticker) : d.ticker, d.ticker);
+}
+
+let eqChart;
+async function tune() {
+  const t = current.ticker, btn = $('tuneBtn');
+  btn.disabled = true; $('tErr').hidden = true;
+  let d;
+  try { d = await api('/api/strategy?ticker=' + encodeURIComponent(t), `Tuning strategy on ${t}: testing 18 settings each quarter`); }
+  catch (e) { $('tErr').textContent = e.message; $('tErr').hidden = false; return; }
+  finally { btn.disabled = false; }
+  if (t !== current.ticker) return;
+  const s = d.stats;
+  $('tStats').innerHTML = [
+    ['Strategy return', signed(s.return_pct, 1) + '%', cls(s.return_pct)], ['Buy and hold', signed(s.buy_hold_pct, 1) + '%', cls(s.buy_hold_pct)],
+    ['Sharpe, strategy vs hold', `${num(s.sharpe)} / ${num(s.buy_hold_sharpe)}`, ''],
+    ['Max drawdown vs hold', `${signed(s.max_dd_pct, 1)}% / ${signed(s.buy_hold_max_dd_pct, 1)}%`, ''],
+    ['Setting changes', `${s.switches} in ${d.rounds.length} quarters`, ''], ['Time invested', num(s.time_in_market_pct, 0) + '%', ''],
+  ].map(([k, v, c]) => `<div><dt>${k}</dt><dd class="${c}">${v}</dd></div>`).join('');
+  eqChart && eqChart.destroy();
+  eqChart = new Chart($('eq'), {type: 'line', data: {labels: d.dates, datasets: [
+    {label: 'Self-tuning strategy, growth of $1', data: d.equity, borderColor: '#C98A00', borderWidth: 1.6},
+    {label: 'Buy and hold', data: d.buy_hold, borderColor: '#14233A', borderWidth: 1.3}]},
+    options: {animation: false, responsive: true, maintainAspectRatio: false, interaction: {mode: 'index', intersect: false}, elements: {point: {radius: 0}},
+      plugins: {legend: {labels: {boxWidth: 12, boxHeight: 2, color: '#14233A'}}, tooltip: {backgroundColor: '#14233A'}},
+      scales: {x: {ticks: {maxTicksLimit: 6, maxRotation: 0, color: '#5D6B7E'}, grid: {display: false}}, y: {ticks: {color: '#5D6B7E'}, grid: {color: '#DDE3E9'}}}}});
+  $('tRounds').innerHTML = d.rounds.slice().reverse().map(x => `<tr class="${x.switched && !x.first ? 'sw' : ''}">
+    <td>${esc(x.start)} to ${esc(x.end)}</td><td>${x.fast}/${x.slow} days</td>
+    <td>${x.first ? 'Starting setting' : x.switched ? `Switched (Sharpe ${num(x.train_sharpe)})` : x.challenger === `${x.fast}/${x.slow}` ? 'Kept; still the best' : `Kept; ${esc(x.challenger)} not better by enough`}</td>
+    <td class="num ${cls(x.return_pct)}">${signed(x.return_pct)}%</td><td class="num ${cls(x.buy_hold_pct)}">${signed(x.buy_hold_pct)}%</td></tr>`).join('');
+  $('tOut').hidden = false;
+}
+$('tuneBtn').addEventListener('click', tune);
+
+async function loadNews(q, ticker) {
+  const items = await api('/api/news?q=' + encodeURIComponent(q), `Fetching headlines for ${q}`).catch(() => []);
+  if (ticker !== current.ticker) return;  // superseded by a newer selection
+  $('news').innerHTML = items.length ? items.map(n => {
+    const safe = /^https:\/\//.test(n.link || '') ? n.link : '#';
+    const when = n.time ? new Date(n.time * 1000).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}) : '';
+    return `<li><a href="${esc(safe)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a><small>${esc(n.publisher)} ${esc(when)}</small></li>`;
+  }).join('') : '<li>No recent headlines for this ticker.</li>';
+}
+
+async function loadMovers() {
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.k === moverKind));
+  const kind = moverKind;
+  $('mv').setAttribute('aria-busy', 'true');
+  const rows = await api('/api/movers?type=' + kind, 'Fetching market movers').catch(() => []);
+  if (kind !== moverKind) return;  // a newer tab click superseded this one
+  $('mv').setAttribute('aria-busy', 'false');
+  $('mv').innerHTML = rows.map(r => `<tr data-s="${esc(r.symbol)}" tabindex="0"><td><b>${esc(r.symbol)}</b></td><td class="nm">${esc(r.name)}</td>
+    <td class="num">${num(r.price)}</td><td class="num ${cls(r.pct)}">${signed(r.pct)}%</td></tr>`).join('') || '<tr><td>Movers are unavailable right now.</td></tr>';
+}
+
+// Activity log: incremental poll by id
+let lastId = 0, firstLog = true;
+async function pollLog() {
+  const items = await fetch('/api/log?since=' + lastId).then(r => r.json()).catch(() => []);
+  if (!items.length) return;
+  lastId = items.at(-1).id;
+  const html = items.reverse().map(x => `<li class="${x.ok ? '' : 'fail'} ${firstLog ? '' : 'fresh'}">
+    <span class="when">${esc(x.time)}${x.ms != null ? ` · ${x.ms} ms` : ''}</span><br><span class="step">${esc(x.step)}</span>
+    <div class="det">${esc(x.detail)}</div></li>`).join('');
+  $('log').insertAdjacentHTML('afterbegin', html);
+  firstLog = false;
+  setTimeout(() => document.querySelectorAll('#log .fresh').forEach(li => li.classList.remove('fresh')), 2500);
+  while ($('log').children.length > 300) $('log').lastElementChild.remove();
+}
+
+// Events
+const open = t => { current.ticker = t; loadDetail(); };
+$('board').addEventListener('click', e => { const b = e.target.closest('.index'); b && open(b.dataset.s); });
+$('wl').addEventListener('click', e => {
+  const rm = e.target.closest('[data-rm]');
+  if (rm) { watch = watch.filter(s => s !== rm.dataset.rm); loadWatch(); return; }
+  const r = e.target.closest('tr[data-s]'); r && open(r.dataset.s);
+});
+$('mv').addEventListener('click', e => { const r = e.target.closest('tr[data-s]'); r && open(r.dataset.s); });
+[$('wl'), $('mv')].forEach(t => t.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr[data-s]')) open(e.target.dataset.s); }));
+$('ranges').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { current.range = b.dataset.r; loadDetail(); } });
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { moverKind = b.dataset.k; loadMovers(); } });
+$('addForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const s = $('addInput').value.trim().toUpperCase();
+  $('wlErr').hidden = true;
+  if (!/^[A-Z0-9.^=-]{1,12}$/.test(s)) { $('wlErr').textContent = 'Use a ticker symbol like TSLA or BRK-B.'; $('wlErr').hidden = false; return; }
+  if (!watch.includes(s)) watch.push(s);
+  $('addInput').value = ''; loadWatch(); open(s);
+});
+
+pollLog();
+loadOverview(); loadWatch(); loadDetail(); loadMovers();
+// Poll only while the tab is visible; catch up once when it comes back.
+const visible = fn => () => document.hidden || fn();
+setInterval(visible(() => { loadOverview(); loadWatch(); }), 30000);
+setInterval(visible(loadMovers), 60000);
+setInterval(visible(pollLog), 2000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadOverview(); loadWatch(); loadMovers(); } });
+</script>
+</body>
+</html>
