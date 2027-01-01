@@ -23,6 +23,11 @@ python3 -m venv .venv
 
 Then open http://localhost:8000.
 
+## RD-Agent and algorithms
+
+- `ALGORITHMS.md` documents every algorithm here with exact rules and results.
+- `to_qlib.py` writes our US data in Qlib format for Microsoft RD-Agent; `rdagent/us_baseline.yaml` is RD-Agent's baseline adapted to it, with results in `rdagent/us_baseline_results.txt`.
+
 ## Tests
 
 With the server running (`.venv/bin/python app.py`):
